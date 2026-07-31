@@ -105,17 +105,31 @@ trap cleanup EXIT
 
 xml="${tmpdir}/net.xml"
 
-# Mirror bip-orchestrate-vm/net.xml.template rendering semantics.
+# Mirror bip-orchestrate-vm/render-net-xml.py semantics: include <dns> and <dhcp>
+# so that libvirt starts dnsmasq on the bridge. Without these, libvirt's nftables
+# backend generates restrictive rules for dual-stack NAT that block host-to-VM
+# traffic (manifests as "no route to host" on the reconfigured IP).
 {
   echo "<network>"
   echo "  <name>${NET_NAME}</name>"
   echo "  <forward mode='nat'/>"
   echo "  <bridge name='${NET_BRIDGE_NAME}' stp='on' delay='0'/>"
+  echo "  <dns enable='yes'/>"
   for fam in "${stack_order[@]}"; do
     if [[ "${fam}" == "v4" ]]; then
-      echo "  <ip family='ipv4' address='${v4_gateway}' prefix='24'></ip>"
+      echo "  <ip family='ipv4' address='${v4_gateway}' prefix='24'>"
+      echo "    <dhcp>"
+      echo "      <range start='${NET_PREFIX}.2' end='${NET_PREFIX}.254'/>"
+      echo "    </dhcp>"
+      echo "  </ip>"
     else
-      echo "  <ip family='ipv6' address='${v6_gateway}' prefix='${v6_prefix}'></ip>"
+      v6_dhcp_start="$(python3 -c "import ipaddress,os; n=ipaddress.IPv6Network(os.environ['MACHINE_NETWORK_V6'],strict=False); print(ipaddress.IPv6Address(int(n.network_address)+2))")"
+      v6_dhcp_end="$(python3 -c "import ipaddress,os; n=ipaddress.IPv6Network(os.environ['MACHINE_NETWORK_V6'],strict=False); e=min(int(n.network_address)+0x1fff,int(n.broadcast_address)-1); print(ipaddress.IPv6Address(e))")"
+      echo "  <ip family='ipv6' address='${v6_gateway}' prefix='${v6_prefix}'>"
+      echo "    <dhcp>"
+      echo "      <range start='${v6_dhcp_start}' end='${v6_dhcp_end}'/>"
+      echo "    </dhcp>"
+      echo "  </ip>"
     fi
   done
   echo "</network>"
@@ -150,6 +164,7 @@ if [[ -n "${VM_NAME}" ]]; then
         for vnet in "${vnets[@]}"; do
           log "Attaching ${VM_NAME}:${vnet} to bridge ${NET_BRIDGE_NAME} (old bridge: ${old_bridge:-unknown})"
           sudo ip link set dev "${vnet}" master "${NET_BRIDGE_NAME}" || true
+          sudo ip link set dev "${vnet}" up || true
         done
       fi
     else
