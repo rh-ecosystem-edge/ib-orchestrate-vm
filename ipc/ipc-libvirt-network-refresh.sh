@@ -59,6 +59,10 @@ if printf '%s\n' "${stack_order[@]}" | grep -qx 'v6'; then
   if [[ "${MACHINE_NETWORK_V6}" != */* ]]; then
     die "MACHINE_NETWORK_V6 must be an IPv6 CIDR (got: ${MACHINE_NETWORK_V6})"
   fi
+  v6_pfx_len="${MACHINE_NETWORK_V6#*/}"
+  if [[ "${v6_pfx_len}" =~ ^[0-9]+$ ]] && (( v6_pfx_len >= 127 )); then
+    die "MACHINE_NETWORK_V6 prefix must be /126 or shorter to support a DHCP range (got: /${v6_pfx_len})"
+  fi
 fi
 
 v4_gateway=""
