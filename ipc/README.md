@@ -79,6 +79,9 @@ make ipc \
 - **`IPC_DISABLE_AUTO_ROLLBACK_IP_CONFIG_RUN`**: defaults to `true` (disables ip-config-run auto-rollback) by setting
   `auto-rollback-on-failure.lca.openshift.io/ip-config-run: Disabled`.
 - **`IPC_WAIT_FOR_IBU_IDLE`**: set to `true`/`1`/`yes` to wait for `ibu/upgrade` to become Idle *if present* (optional gating for IBI-based flows).
+- **`IPC_API_DOWN_TIMEOUT_SECONDS`**: after requesting the Config stage, `make ipc` keeps the current libvirt network and host DNS
+  until the API on the current address stops answering (the node has stopped its cluster services and is about to reboot).
+  It fails if the IPConfig reports a failed Config or if this timeout (default `1800`) is reached.
 - **`IPC_RECERT_IMAGE`**: set to override recert image (annotation `lca.openshift.io/recert-image`)
 - **`IPC_RECERT_PULL_SECRET`**: set to override recert pull secret name (annotation `lca.openshift.io/recert-pull-secret`)
 
