@@ -3,6 +3,11 @@ IPC_WORK_DIR ?= ipc-workdir
 IPC_TIMEOUT_SECONDS ?= 3600
 IPC_WAIT_POLL_SECONDS ?= 10
 
+# After the Config stage is requested, `make ipc` keeps the current libvirt network and
+# host DNS records until the API on the current address stops answering, and gives up
+# after this long (see ipc-wait-api-down.sh).
+IPC_API_DOWN_TIMEOUT_SECONDS ?= 1800
+
 # Directory of this makefile (used to reference sibling IPC scripts regardless of CWD).
 IPC_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
 
@@ -144,6 +149,12 @@ ipc-stage-configuration: SNO_KUBECONFIG=$(IPC_KUBECONFIG)
 ipc-stage-configuration: ## Request IPConfig Config stage
 	$(oc) patch ipc ipconfig --type merge -p '{"spec": { "stage": "Config"}}'
 
+.PHONY: ipc-wait-api-down
+ipc-wait-api-down: ## Wait for the node to stop its cluster services before the host network is replaced
+	@IPC_KUBECONFIG="$(IPC_KUBECONFIG)" \
+	TIMEOUT_SECONDS="$(IPC_API_DOWN_TIMEOUT_SECONDS)" \
+		bash "$(IPC_DIR)ipc-wait-api-down.sh"
+
 .PHONY: ipc-wait-configured
 ipc-wait-configured: SNO_KUBECONFIG=$(IPC_KUBECONFIG)
 ipc-wait-configured: ## Wait for IPConfig ConfigCompleted (handles transient API downtime during reboot)
@@ -170,6 +181,7 @@ ipc:
 	@$(MAKE) ipc-wait-idle
 	@$(MAKE) ipc-apply
 	@$(MAKE) ipc-stage-configuration
+	@$(MAKE) ipc-wait-api-down
 	@$(MAKE) ipc-libvirt-network-refresh
 	@$(MAKE) ipc-host-dns-update
 	@$(MAKE) ipc-wait-configured
