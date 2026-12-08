@@ -14,6 +14,10 @@ set -euo pipefail
 # Once pre-pivot has stopped the cluster services it only works on local files
 # until it reboots the node, so the API going away is the signal used here.
 #
+# Only a request that gets no reply counts as "stopped answering". An error that
+# the API itself returns (5xx, Forbidden, ...) means it is still serving, so the
+# wait goes on.
+#
 # Exit 0: the API on the current address stopped answering, or the IPConfig is
 #         already ConfigCompleted (spec matches status, no reboot will happen).
 # Exit 1: the IPConfig reports a failed Config, or the timeout was reached.
@@ -41,12 +45,21 @@ jsonpath='{range .status.conditions[?(@.type=="ConfigCompleted")]}{.status}{" "}
 
 dump_ipconfig() { "${oc_cmd[@]}" get ipc ipconfig -o yaml >&2 || true; }
 
+# True when the error in the given file was returned by the API itself.
+api_answered() {
+  grep -q -E "Error from server|You must be logged in to the server|the server doesn't have a resource type" "$1"
+}
+
+err_file="$(mktemp)"
+trap 'rm -f "${err_file}"' EXIT
+
 log "Waiting for the API on the current address to stop answering (timeout: ${TIMEOUT_SECONDS}s)"
 
 deadline=$(( $(date +%s) + TIMEOUT_SECONDS ))
 misses=0
+last_err=""
 while true; do
-  if completed="$("${oc_cmd[@]}" get ipc ipconfig -o jsonpath="${jsonpath}" 2>/dev/null)"; then
+  if completed="$("${oc_cmd[@]}" get ipc ipconfig -o jsonpath="${jsonpath}" 2>"${err_file}")"; then
     misses=0
     case "${completed}" in
       "True "*)
@@ -59,11 +72,21 @@ while true; do
         ;;
     esac
   else
-    misses=$(( misses + 1 ))
-    if (( misses >= DOWN_CHECKS )); then
-      log "API did not answer ${misses} times in a row; the node has stopped its cluster services"
-      exit 0
+    err="$(tail -n 1 "${err_file}")"
+    if api_answered "${err_file}"; then
+      misses=0
+      if [[ "${err}" != "${last_err}" ]]; then
+        log "API answered with an error, still waiting: ${err}"
+      fi
+    else
+      misses=$(( misses + 1 ))
+      log "API did not answer (${misses}/${DOWN_CHECKS}): ${err}"
+      if (( misses >= DOWN_CHECKS )); then
+        log "The node has stopped its cluster services"
+        exit 0
+      fi
     fi
+    last_err="${err}"
   fi
 
   if (( $(date +%s) >= deadline )); then
