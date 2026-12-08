@@ -111,6 +111,11 @@ CLUSTER ?= $(SEED_VM_NAME)
 SNO_KUBECONFIG ?= $(SNO_DIR)/workdir-$(CLUSTER)/auth/kubeconfig
 oc = oc --kubeconfig $(SNO_KUBECONFIG)
 
+# After the install, wait until the cluster operators have been settled for this long
+# before anything is deployed on the cluster. Set to 0s to skip the wait.
+STABLE_CLUSTER_PERIOD ?= 1m
+STABLE_CLUSTER_TIMEOUT ?= 30m
+
 $(SSH_KEY_PRIV_PATH):
 	@echo "No private key $@ found, generating a private-public pair"
 	@mkdir -p $(SSH_KEY_DIR)
@@ -460,6 +465,10 @@ wait-for-install-complete:
 	done; \
 	make -C $(SNO_DIR) abi-wait-complete INSTALLER_WORKDIR=workdir-$(CLUSTER); \
 	echo " DONE"
+	@if [ "$(STABLE_CLUSTER_PERIOD)" != "0s" ]; then \
+		echo "Waiting for the cluster operators to settle ($(STABLE_CLUSTER_PERIOD) stable, timeout $(STABLE_CLUSTER_TIMEOUT))"; \
+		$(oc) adm wait-for-stable-cluster --minimum-stable-period=$(STABLE_CLUSTER_PERIOD) --timeout=$(STABLE_CLUSTER_TIMEOUT); \
+	fi
 
 .PHONY: credentials/backup-secret.json
 credentials/backup-secret.json:
