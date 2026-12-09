@@ -14,9 +14,8 @@ set -euo pipefail
 # Once pre-pivot has stopped the cluster services it only works on local files
 # until it reboots the node, so the API going away is the signal used here.
 #
-# Only a request that gets no reply counts as "stopped answering". An error that
-# the API itself returns (5xx, Forbidden, ...) means it is still serving, so the
-# wait goes on.
+# Only a connection failure counts as "stopped answering". Any other error, from
+# the API or from oc itself, is logged and does not count.
 #
 # Exit 0: the API on the current address stopped answering, or the IPConfig is
 #         already ConfigCompleted (spec matches status, no reboot will happen).
@@ -28,7 +27,7 @@ set -euo pipefail
 # Optional env:
 #   TIMEOUT_SECONDS  - give up after this long (default: 1800)
 #   POLL_SECONDS     - delay between checks (default: 5)
-#   DOWN_CHECKS      - consecutive failed checks that count as "down" (default: 3)
+#   DOWN_CHECKS      - connection failures since the last answer that count as "down" (default: 3)
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 log() { echo "ipc-wait-api-down: $*" >&2; }
@@ -45,9 +44,9 @@ jsonpath='{range .status.conditions[?(@.type=="ConfigCompleted")]}{.status}{" "}
 
 dump_ipconfig() { "${oc_cmd[@]}" get ipc ipconfig -o yaml >&2 || true; }
 
-# True when the error in the given file was returned by the API itself.
-api_answered() {
-  grep -q -E "Error from server|You must be logged in to the server|the server doesn't have a resource type" "$1"
+# True when the error in the given file says nothing accepted the connection.
+connection_failed() {
+  grep -q -i -E "connection refused|was refused|no route to host|network is unreachable|host is down|dial tcp [^ ]+: i/o timeout" "$1"
 }
 
 err_file="$(mktemp)"
@@ -73,25 +72,22 @@ while true; do
     esac
   else
     err="$(tail -n 1 "${err_file}")"
-    if api_answered "${err_file}"; then
-      misses=0
-      if [[ "${err}" != "${last_err}" ]]; then
-        log "API answered with an error, still waiting: ${err}"
-      fi
-    else
+    if connection_failed "${err_file}"; then
       misses=$(( misses + 1 ))
       log "API did not answer (${misses}/${DOWN_CHECKS}): ${err}"
       if (( misses >= DOWN_CHECKS )); then
         log "The node has stopped its cluster services"
         exit 0
       fi
+    elif [[ "${err}" != "${last_err}" ]]; then
+      log "Not a connection failure, still waiting: ${err}"
     fi
     last_err="${err}"
   fi
 
   if (( $(date +%s) >= deadline )); then
     dump_ipconfig
-    die "API on the current address is still answering after ${TIMEOUT_SECONDS}s"
+    die "API on the current address did not go down within ${TIMEOUT_SECONDS}s${last_err:+ (last error: ${last_err})}"
   fi
 
   sleep "${POLL_SECONDS}"
