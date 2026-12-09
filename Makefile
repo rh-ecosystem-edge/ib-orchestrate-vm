@@ -465,6 +465,12 @@ wait-for-install-complete:
 	done; \
 	make -C $(SNO_DIR) abi-wait-complete INSTALLER_WORKDIR=workdir-$(CLUSTER); \
 	echo " DONE"
+# The seed and target targets install OADP and lifecycle-agent right after this. A
+# single-node cluster that finished installing minutes ago is still rolling out its
+# control plane, and the lifecycle-agent bundle install can fail because the new
+# namespace has no SCC annotations yet ("unable to find annotation
+# openshift.io/sa.scc.uid-range"). Waiting for the cluster operators to settle first
+# makes that less likely.
 	@if [ "$(STABLE_CLUSTER_PERIOD)" != "0s" ]; then \
 		echo "Waiting for the cluster operators to settle ($(STABLE_CLUSTER_PERIOD) stable, timeout $(STABLE_CLUSTER_TIMEOUT))"; \
 		$(oc) adm wait-for-stable-cluster --minimum-stable-period=$(STABLE_CLUSTER_PERIOD) --timeout=$(STABLE_CLUSTER_TIMEOUT); \
