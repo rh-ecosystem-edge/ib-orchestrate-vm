@@ -452,10 +452,22 @@ network: bip-orchestrate-vm-patched
 		MACHINE_NETWORK_V6=$(MACHINE_NETWORK_V6) \
 		BASE_DOMAIN=$(BASE_DOMAIN)
 
+# Every cluster runs an image-pruner job at 00:00 UTC. On a cluster that is still installing
+# at that time the job fails, because openshift-apiserver is not serving yet. image-registry
+# then stays Degraded (ImagePrunerJobFailed) until the next run a day later, and the install
+# never completes. Deleting the failed job clears the condition, and a new cluster has
+# nothing to prune anyway.
+failed_image_pruner_jobs = $(oc) -n openshift-image-registry get jobs -l created-by=image-pruner \
+	-o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.type=="Failed")].status}{"\n"}{end}' 2>/dev/null \
+	| awk '$$2 == "True" {print $$1}'
+
 .PHONY: wait-for-install-complete
 wait-for-install-complete:
 	echo "Waiting for installation to complete"
 	@until [ "$$($(oc) get clusterversion -o jsonpath='{.items[*].status.conditions[?(@.type=="Available")].status}')" == "True" ]; do \
+			for job in $$($(failed_image_pruner_jobs)); do \
+				$(oc) -n openshift-image-registry delete job "$$job" || true; \
+			done; \
 			echo -n .; sleep 10; \
 	done; \
 	make -C $(SNO_DIR) abi-wait-complete INSTALLER_WORKDIR=workdir-$(CLUSTER); \
