@@ -1,0 +1,28 @@
+# Same people as the image-based alias in
+# https://github.com/openshift/release/blob/main/OWNERS_ALIASES
+approvers:
+- eranco74
+- javipolo
+- mresvanis
+- tsorya
+- omertuc
+- eliorerz
+- danmanor
+- giladravid16
+- abraham2512
+- fontivan
+- jc-rh
+- pixelsoccupied
+reviewers:
+- eranco74
+- javipolo
+- mresvanis
+- tsorya
+- omertuc
+- eliorerz
+- danmanor
+- giladravid16
+- abraham2512
+- fontivan
+- jc-rh
+- pixelsoccupied
