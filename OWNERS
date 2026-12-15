@@ -1,0 +1,20 @@
+# Approvers follow the image-based alias in
+# https://github.com/openshift/release/blob/main/OWNERS_ALIASES
+# Reviewers are the people who actively review here.
+approvers:
+- eranco74
+- javipolo
+- tsorya
+- omertuc
+- eliorerz
+- danmanor
+- giladravid16
+- abraham2512
+- fontivan
+- jc-rh
+- pixelsoccupied
+reviewers:
+- abraham2512
+- fontivan
+- jc-rh
+- pixelsoccupied
