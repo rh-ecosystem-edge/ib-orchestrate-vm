@@ -250,6 +250,8 @@ seed-vm-create: start-iso-abi ## Install seed SNO cluster
 
 .PHONY: wait-for-seed
 wait-for-seed: CLUSTER=$(SEED_VM_NAME)
+wait-for-seed: RELEASE_VERSION=$(SEED_VERSION)
+wait-for-seed: RELEASE_IMAGE=$(SEED_RELEASE_IMAGE)
 wait-for-seed: wait-for-install-complete ## Wait for seed cluster to complete installation
 
 .PHONY: seed-ssh
@@ -324,6 +326,8 @@ target-vm-create: start-iso-abi ## Install target SNO cluster
 
 .PHONY: wait-for-target
 wait-for-target: CLUSTER=$(TARGET_VM_NAME)
+wait-for-target: RELEASE_VERSION=$(TARGET_VERSION)
+wait-for-target: RELEASE_IMAGE=$(TARGET_RELEASE_IMAGE)
 wait-for-target: wait-for-install-complete ## Wait for target cluster to complete installation
 
 .PHONY: target-ssh
@@ -461,8 +465,8 @@ failed_image_pruner_jobs = $(oc) -n openshift-image-registry get jobs -l created
 	-o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.type=="Failed")].status}{"\n"}{end}' 2>/dev/null \
 	| awk '$$2 == "True" {print $$1}'
 
-.PHONY: wait-for-install-complete
-wait-for-install-complete:
+.PHONY: wait-for-cluster-available
+wait-for-cluster-available:
 	echo "Waiting for installation to complete"
 	@until [ "$$($(oc) get clusterversion -o jsonpath='{.items[*].status.conditions[?(@.type=="Available")].status}')" == "True" ]; do \
 			for job in $$($(failed_image_pruner_jobs)); do \
@@ -470,8 +474,21 @@ wait-for-install-complete:
 			done; \
 			echo -n .; sleep 10; \
 	done; \
-	make -C $(SNO_DIR) abi-wait-complete INSTALLER_WORKDIR=workdir-$(CLUSTER); \
 	echo " DONE"
+
+# ClusterVersion turns Available while operators are still rolling out. openshift-install also
+# waits for them to settle, so nothing is deployed on the cluster too early. Pass RELEASE_IMAGE,
+# or bip-orchestrate-vm uses the installer of an old release that does not check this. This only
+# works for agent-based installs, so IBI uses wait-for-cluster-available.
+# The installer prints the kubeadmin password, and CI removes a whole log that contains one.
+.PHONY: wait-for-install-complete
+wait-for-install-complete: wait-for-cluster-available
+	@test -n "$(RELEASE_IMAGE)" || { echo "RELEASE_IMAGE is not set, use wait-for-seed or wait-for-target"; exit 1; }
+	@set -o pipefail; \
+	make -C $(SNO_DIR) abi-wait-complete \
+		INSTALLER_WORKDIR=workdir-$(CLUSTER) \
+		RELEASE_IMAGE=$(RELEASE_IMAGE) 2>&1 \
+		| sed -u -E 's/(and password: [^A-Za-z0-9]*)[A-Za-z0-9]{5}(-[A-Za-z0-9]{5}){3}/\1REDACTED/'
 
 .PHONY: credentials/backup-secret.json
 credentials/backup-secret.json:
