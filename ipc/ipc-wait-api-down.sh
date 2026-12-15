@@ -15,7 +15,8 @@ set -euo pipefail
 # until it reboots the node, so the API going away is the signal used here.
 #
 # Only a connection failure counts as "stopped answering". Any other error, from
-# the API or from oc itself, is logged and does not count.
+# the API or from oc itself, is logged and does not count. An error returned by
+# the API is still an answer, so it resets the count.
 #
 # Exit 0: the API on the current address stopped answering, or the IPConfig is
 #         already ConfigCompleted (spec matches status, no reboot will happen).
@@ -49,6 +50,11 @@ connection_failed() {
   grep -q -i -E "connection refused|was refused|no route to host|network is unreachable|host is down|dial tcp [^ ]+: i/o timeout" "$1"
 }
 
+# True when the error in the given file was returned by the API.
+api_answered() {
+  grep -q -E "Error from server|You must be logged in to the server" "$1"
+}
+
 err_file="$(mktemp)"
 trap 'rm -f "${err_file}"' EXIT
 
@@ -79,8 +85,13 @@ while true; do
         log "The node has stopped its cluster services"
         exit 0
       fi
-    elif [[ "${err}" != "${last_err}" ]]; then
-      log "Not a connection failure, still waiting: ${err}"
+    else
+      if api_answered "${err_file}"; then
+        misses=0
+      fi
+      if [[ "${err}" != "${last_err}" ]]; then
+        log "Not a connection failure, still waiting: ${err}"
+      fi
     fi
     last_err="${err}"
   fi
