@@ -221,7 +221,7 @@ ibi-reboot: ## Reboot ibi VM
 
 .PHONY: wait-for-ibi
 wait-for-ibi: SNO_KUBECONFIG=$(IBI_KUBECONFIG)
-wait-for-ibi: wait-for-install-complete ## Wait for IBI cluster to be healthy
+wait-for-ibi: wait-for-cluster-available ## Wait for IBI cluster to be healthy
 
 .PHONY: ibi-reboot-wait
 ibi-reboot-wait: ibi-reboot wait-for-ibi
