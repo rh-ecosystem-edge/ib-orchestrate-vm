@@ -226,7 +226,7 @@ wait-seed-image-create:
 
 .PHONY: sno-upgrade
 sno-upgrade: CLUSTER=$(TARGET_VM_NAME)
-sno-upgrade: lca-stage-idle lca-stage-prep lca-wait-for-prep lca-stage-upgrade lca-wait-for-upgrade ## Upgrade using seed image		make sno-upgrade SEED_IMAGE=quay.io/whatever/ostmagic:seed SEED_VERSION=4.13.5
+sno-upgrade: lca-stage-idle lca-wait-for-idle lca-stage-prep lca-wait-for-prep lca-stage-upgrade lca-wait-for-upgrade ## Upgrade using seed image		make sno-upgrade SEED_IMAGE=quay.io/whatever/ostmagic:seed SEED_VERSION=4.13.5
 	@echo "Seed image restoration process complete"
 
 ## Seed VM management
@@ -530,6 +530,11 @@ lca-stage-idle: credentials/backup-secret.json
 		--type=kubernetes.io/dockerconfigjson --dry-run=client -oyaml \
 		| $(oc) apply -f -
 	SEED_VERSION=$(SEED_VERSION) SEED_IMAGE=$(SEED_IMAGE) IBU_ROLLBACK=$(IBU_ROLLBACK) envsubst < imagebasedupgrade.yaml | $(oc) apply -f -
+
+.PHONY: lca-wait-for-idle
+lca-wait-for-idle: CLUSTER=$(TARGET_VM_NAME)
+lca-wait-for-idle:
+	$(oc) wait --timeout=10m --for=condition=Idle=true ibu upgrade
 
 .PHONY: lca-stage-prep
 lca-stage-prep: CLUSTER=$(TARGET_VM_NAME)
